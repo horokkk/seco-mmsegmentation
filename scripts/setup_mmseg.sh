@@ -1,54 +1,45 @@
-# mmsegmentation을 clone
-# 원하는 commit으로 고정
-# patch 적용
-# editable install
-
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ===== user-editable =====
-WORKDIR="${WORKDIR:-$(pwd)}"
-MMSEG_DIR="${MMSEG_DIR:-$WORKDIR/third_party/mmsegmentation}"
-MMSEG_REPO="${MMSEG_REPO:-https://github.com/open-mmlab/mmsegmentation.git}"
+ENV_NAME="${1:-mmseg_t23}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+THIRD_PARTY_MMSEG="${REPO_ROOT}/third_party/mmsegmentation"
 
-# ⚠️ 여기엔 "재현에 필요한 mmseg commit hash"를 박아야 함
-# 지금 너는 main을 받아서 version이 1.2.2로 보이니까,
-# 우선은 '릴리즈 1.2.2 태그'로 고정하는 걸 추천.
-MMSEG_REF="${MMSEG_REF:-v1.2.2}"
+echo "[1/6] Activate conda env: ${ENV_NAME}"
+# conda activate가 비-interactive에서 안 먹는 경우가 많아서 이렇게 처리
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate "${ENV_NAME}"
 
-PATCH_FILE="${PATCH_FILE:-$WORKDIR/patches/mmseg_allow_mmcv_2.2.0.patch}"
-# =========================
+echo "[2/6] Sanity check python/pip"
+which python
+python -V
+pip -V
 
-echo "[1/5] Clone mmsegmentation into: $MMSEG_DIR"
-mkdir -p "$(dirname "$MMSEG_DIR")"
-if [ ! -d "$MMSEG_DIR/.git" ]; then
-  git clone "$MMSEG_REPO" "$MMSEG_DIR"
-else
-  echo "  - already exists, skipping clone"
-fi
+echo "[3/6] Install deps (mmengine/mmcv already installed assumed)"
+# 필요하면 여기에서 고정 가능:
+# pip install -U "mmengine==0.10.7"
+# pip install -U "mmcv==2.2.0" -f https://download.openmmlab.com/mmcv/dist/cu121/torch2.4/index.html --only-binary :all:
 
-echo "[2/5] Checkout ref: $MMSEG_REF"
-cd "$MMSEG_DIR"
-git fetch --all --tags
-git checkout "$MMSEG_REF"
-
-echo "[3/5] Apply patch: $PATCH_FILE"
-# patch가 이미 적용됐으면 실패하니까 안전하게 처리
-if git apply --check "$PATCH_FILE" >/dev/null 2>&1; then
-  git apply "$PATCH_FILE"
-  echo "  - patch applied"
-else
-  echo "  - patch already applied or not applicable; skip"
-fi
-
-echo "[4/5] Install mmsegmentation editable"
-pip install -U pip setuptools wheel
+echo "[4/6] Install third_party mmsegmentation (editable)"
+cd "${THIRD_PARTY_MMSEG}"
 pip install -e .
 
-echo "[5/5] Quick import check"
+echo "[5/6] Patch mmseg version check to allow MMCV==2.2.0"
+INIT_PY="${THIRD_PARTY_MMSEG}/mmseg/__init__.py"
+if ! grep -q "mmcv_version <= mmcv_max_version" "${INIT_PY}"; then
+  cp "${INIT_PY}" "${INIT_PY}.bak"
+  sed -i 's/mmcv_version < mmcv_max_version/mmcv_version <= mmcv_max_version/' "${INIT_PY}"
+  echo "  - patched: ${INIT_PY}"
+else
+  echo "  - already patched"
+fi
+
+echo "[6/6] Quick import check"
 python - <<'PY'
-import mmcv, mmseg
+import mmcv, mmengine
+import mmseg
 print("mmcv:", mmcv.__version__)
+print("mmengine:", mmengine.__version__)
 print("mmseg:", mmseg.__version__)
 print("mmseg file:", mmseg.__file__)
 PY
