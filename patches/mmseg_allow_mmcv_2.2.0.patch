@@ -1,6 +1,0 @@
-# mmseg_main 안에서 (수정한 working tree 기준)
-cd /media/data/jiyoonkim/seg_downstream/mmseg_main
-
-# 수정 전 백업이 있다면 비교해서 패치 만들기
-# (mmseg/__init__.py.bak 만들어둔 상태라 가능)
-diff -u mmseg/__init__.py.bak mmseg/__init__.py > /media/data/jiyoonkim/your-research-repo/patches/mmseg_allow_mmcv_2.2.0.patch
